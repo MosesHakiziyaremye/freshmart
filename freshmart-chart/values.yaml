@@ -1,0 +1,19 @@
+
+namespace: freshmart
+
+backend:
+  image: freshmart-backend:1.0.0
+  replicas: 1
+  port: 8000
+
+frontend:
+  image: freshmart-frontend:1.0.0
+  replicas: 1
+  port: 80
+
+database:
+  image: postgres:16-alpine
+  name: freshmart
+  user: freshmart_user
+  password: freshmart_local_password
+  storage: 1Gi
