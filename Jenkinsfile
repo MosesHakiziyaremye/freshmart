@@ -1,46 +1,86 @@
 pipeline {
     agent any
-    triggers { githubPush() }
+
+    triggers {
+        githubPush()
+    }
+
+    environment {
+        BACKEND_IMAGE  = "freshmart-backend:1.0.0"
+        FRONTEND_IMAGE = "freshmart-frontend:1.0.0"
+        NAMESPACE      = "freshmart"
+    }
+
     stages {
         stage('Checkout') {
             steps {
                 git branch: 'main', url: 'https://github.com/MosesHakiziyaremye/freshmart.git'
             }
         }
-        stage('Install') {
+
+        stage('Install Dependencies') {
             steps {
-                bat 'cd backend && py -m pip install -r requirements.txt pytest bandit'
+                bat '''
+                    cd backend
+                    py -m pip install -r requirements.txt
+                    py -m pip install pytest bandit
+                '''
             }
         }
-        stage('Test') {
+
+        stage('Unit & Integration Tests') {
             steps {
                 bat 'cd backend && py -m pytest tests/ --junitxml=test-results.xml'
             }
             post {
-                always { junit 'backend/test-results.xml' }
+                always {
+                    junit 'backend/test-results.xml'
+                }
             }
         }
-        stage('SAST') {
+
+        stage('SAST - Bandit') {
             steps {
                 bat 'cd backend && py -m bandit -r app/ -f json -o bandit-report.json'
             }
             post {
-                always { archiveArtifacts artifacts: 'backend/bandit-report.json', allowEmptyArchive: true }
+                always {
+                    archiveArtifacts artifacts: 'backend/bandit-report.json', allowEmptyArchive: true
+                }
             }
         }
-        stage('Build Images') {
+
+        stage('Build Images in Minikube') {
             steps {
-                bat 'docker build -t freshmart-backend:1.0.0 ./backend'
-                bat 'docker build -t freshmart-frontend:1.0.0 ./frontend'
+                bat '''
+                    set PATH=C:\\minikube;C:\\Program Files\\Docker\\Docker\\resources\\bin;%PATH%
+                    minikube image build -t freshmart-backend:1.0.0 ./backend
+                    minikube image build -t freshmart-frontend:1.0.0 ./frontend
+                '''
             }
         }
-        stage('Deploy to Minikube') {
+
+        stage('Deploy with Helm to Minikube') {
             when { branch 'main' }
             steps {
-                bat 'helm upgrade --install freshmart ./helm/freshmart -n freshmart'
-                bat 'kubectl delete pod -l app=freshmart-backend -n freshmart'
-                bat 'kubectl delete pod -l app=freshmart-frontend -n freshmart'
+                bat '''
+                    set PATH=C:\\minikube;C:\\Users\\user\\bin;%PATH%
+                    helm upgrade --install freshmart ./helm/freshmart -n freshmart --create-namespace
+                    kubectl delete pod -l app=freshmart-backend -n freshmart --ignore-not-found=true
+                    kubectl delete pod -l app=freshmart-frontend -n freshmart --ignore-not-found=true
+                    kubectl rollout status deployment/freshmart-backend -n freshmart --timeout=120s
+                    kubectl rollout status deployment/freshmart-frontend -n freshmart --timeout=120s
+                '''
             }
+        }
+    }
+
+    post {
+        success {
+            echo 'FreshMart pipeline succeeded and deployed to Minikube.'
+        }
+        failure {
+            echo 'FreshMart pipeline failed. Check Console Output.'
         }
     }
 }
