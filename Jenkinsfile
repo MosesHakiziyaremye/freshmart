@@ -1,20 +1,20 @@
 pipeline {
     agent any
+    triggers { githubPush() }
     stages {
         stage('Checkout') {
-            steps { git branch: 'main', url: 'https://github.com/<user>/FreshMart.git' }
+            steps {
+                git branch: 'main', url: 'https://github.com/MosesHakiziyaremye/freshmart.git'
+            }
         }
         stage('Install') {
             steps {
-                sh '''
-                    cd backend
-                    pip install -r requirements.txt pytest bandit
-                '''
+                bat 'cd backend && py -m pip install -r requirements.txt pytest bandit'
             }
         }
         stage('Test') {
             steps {
-                sh 'cd backend && pytest tests/ --junitxml=test-results.xml'
+                bat 'cd backend && py -m pytest tests/ --junitxml=test-results.xml'
             }
             post {
                 always { junit 'backend/test-results.xml' }
@@ -22,7 +22,7 @@ pipeline {
         }
         stage('SAST') {
             steps {
-                sh 'cd backend && bandit -r app/ -f json -o bandit-report.json || true'
+                bat 'cd backend && py -m bandit -r app/ -f json -o bandit-report.json'
             }
             post {
                 always { archiveArtifacts artifacts: 'backend/bandit-report.json', allowEmptyArchive: true }
@@ -30,8 +30,16 @@ pipeline {
         }
         stage('Build Images') {
             steps {
-                sh 'docker build -t freshmart-backend:${BUILD_NUMBER} ./backend'
-                sh 'docker build -t freshmart-frontend:${BUILD_NUMBER} ./frontend'
+                bat 'docker build -t freshmart-backend:1.0.0 ./backend'
+                bat 'docker build -t freshmart-frontend:1.0.0 ./frontend'
+            }
+        }
+        stage('Deploy to Minikube') {
+            when { branch 'main' }
+            steps {
+                bat 'helm upgrade --install freshmart ./helm/freshmart -n freshmart'
+                bat 'kubectl delete pod -l app=freshmart-backend -n freshmart'
+                bat 'kubectl delete pod -l app=freshmart-frontend -n freshmart'
             }
         }
     }

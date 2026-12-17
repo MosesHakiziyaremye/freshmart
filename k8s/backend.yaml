@@ -1,4 +1,4 @@
-
+﻿
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -22,7 +22,7 @@ spec:
             - containerPort: 8000
           env:
             - name: DATABASE_URL
-              value: postgresql://freshmart_user:freshmart_local_password@freshmart-db:5432/freshmart
+              value: postgresql+psycopg://freshmart_user:freshmart_local_password@freshmart-db:5432/freshmart
           readinessProbe:
             httpGet:
               path: /health
