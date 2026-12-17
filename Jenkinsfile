@@ -1,7 +1,15 @@
 ﻿pipeline {
     agent any
 
-    triggers { githubPush() }
+    triggers {
+        githubPush()
+    }
+
+    environment {
+        BACKEND_IMAGE  = "freshmart-backend:1.0.0"
+        FRONTEND_IMAGE = "freshmart-frontend:1.0.0"
+        NAMESPACE      = "freshmart"
+    }
 
     stages {
         stage('Checkout') {
@@ -9,6 +17,7 @@
                 git branch: 'main', url: 'https://github.com/MosesHakiziyaremye/freshmart.git'
             }
         }
+
         stage('Install Dependencies') {
             steps {
                 bat '''
@@ -18,18 +27,29 @@
                 '''
             }
         }
+
         stage('Unit & Integration Tests') {
             steps {
                 bat 'cd backend && py -m pytest tests/ --junitxml=test-results.xml'
             }
-            post { always { junit 'backend/test-results.xml' } }
+            post {
+                always {
+                    junit 'backend/test-results.xml'
+                }
+            }
         }
+
         stage('SAST - Bandit') {
             steps {
                 bat 'cd backend && py -m bandit -r app/ -f json -o bandit-report.json'
             }
-            post { always { archiveArtifacts artifacts: 'backend/bandit-report.json', allowEmptyArchive: true } }
+            post {
+                always {
+                    archiveArtifacts artifacts: 'backend/bandit-report.json', allowEmptyArchive: true
+                }
+            }
         }
+
         stage('Build Images in Minikube') {
             steps {
                 bat '''
@@ -39,6 +59,7 @@
                 '''
             }
         }
+
         stage('Database Migration') {
             when { branch 'main' }
             steps {
@@ -50,6 +71,7 @@
                 '''
             }
         }
+
         stage('Deploy with Helm to Minikube') {
             when { branch 'main' }
             steps {
@@ -64,8 +86,13 @@
             }
         }
     }
+
     post {
-        success { echo 'FreshMart pipeline succeeded.' }
-        failure { echo 'FreshMart pipeline failed.' }
+        success {
+            echo 'FreshMart pipeline succeeded: build, test, SAST, images, migration and Helm deploy complete.'
+        }
+        failure {
+            echo 'FreshMart pipeline failed. Check Console Output.'
+        }
     }
 }
