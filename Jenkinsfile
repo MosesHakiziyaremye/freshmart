@@ -1,15 +1,7 @@
-pipeline {
+﻿pipeline {
     agent any
 
-    triggers {
-        githubPush()
-    }
-
-    environment {
-        BACKEND_IMAGE  = "freshmart-backend:1.0.0"
-        FRONTEND_IMAGE = "freshmart-frontend:1.0.0"
-        NAMESPACE      = "freshmart"
-    }
+    triggers { githubPush() }
 
     stages {
         stage('Checkout') {
@@ -17,7 +9,6 @@ pipeline {
                 git branch: 'main', url: 'https://github.com/MosesHakiziyaremye/freshmart.git'
             }
         }
-
         stage('Install Dependencies') {
             steps {
                 bat '''
@@ -27,29 +18,18 @@ pipeline {
                 '''
             }
         }
-
         stage('Unit & Integration Tests') {
             steps {
                 bat 'cd backend && py -m pytest tests/ --junitxml=test-results.xml'
             }
-            post {
-                always {
-                    junit 'backend/test-results.xml'
-                }
-            }
+            post { always { junit 'backend/test-results.xml' } }
         }
-
         stage('SAST - Bandit') {
             steps {
                 bat 'cd backend && py -m bandit -r app/ -f json -o bandit-report.json'
             }
-            post {
-                always {
-                    archiveArtifacts artifacts: 'backend/bandit-report.json', allowEmptyArchive: true
-                }
-            }
+            post { always { archiveArtifacts artifacts: 'backend/bandit-report.json', allowEmptyArchive: true } }
         }
-
         stage('Build Images in Minikube') {
             steps {
                 bat '''
@@ -59,7 +39,17 @@ pipeline {
                 '''
             }
         }
-
+        stage('Database Migration') {
+            when { branch 'main' }
+            steps {
+                bat '''
+                    set PATH=C:\\minikube;%PATH%
+                    for /f "tokens=*" %%i in ('kubectl get pod -l app=freshmart-db -n freshmart -o jsonpath="{.items[0].metadata.name}"') do set DBPOD=%%i
+                    kubectl exec %DBPOD% -n freshmart -- psql -U freshmart_user -d freshmart -c "ALTER TABLE products ADD COLUMN IF NOT EXISTS branch VARCHAR(50) DEFAULT 'Nyarugenge';"
+                    kubectl exec %DBPOD% -n freshmart -- psql -U freshmart_user -d freshmart -c "ALTER TABLE products ADD COLUMN IF NOT EXISTS created_at TIMESTAMP DEFAULT NOW();"
+                '''
+            }
+        }
         stage('Deploy with Helm to Minikube') {
             when { branch 'main' }
             steps {
@@ -74,13 +64,8 @@ pipeline {
             }
         }
     }
-
     post {
-        success {
-            echo 'FreshMart pipeline succeeded and deployed to Minikube.'
-        }
-        failure {
-            echo 'FreshMart pipeline failed. Check Console Output.'
-        }
+        success { echo 'FreshMart pipeline succeeded.' }
+        failure { echo 'FreshMart pipeline failed.' }
     }
 }
